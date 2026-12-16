@@ -14,9 +14,10 @@ openspec/.vector-search.db*
 /statusline.exe
 /debug-tee.exe
 
-# Dev working files
-/debug.json
+# Dev working files (captured payloads, e.g. debug.json, debug-sub.json, debug.json.bak)
+/debug*.json*
 
 # Claude Code internal directories
 .agent/
 .claude/
+.codebus/
