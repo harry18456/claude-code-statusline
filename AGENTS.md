@@ -1,6 +1,6 @@
 # claude-code-statusline
 
-A Go binary that Claude Code runs as its `statusLine` command. Claude Code sends a JSON payload on stdin; the binary prints two ANSI-colored lines: model, effort, context use, cost, cache hit rate, rate limits, git branch, changed lines, folder, agent or worktree, and the session's peer name. It is for Claude Code users on Windows, macOS and Linux. Go 1.24, standard library only.
+A Go binary that Claude Code runs as its `statusLine` command. Claude Code sends a JSON payload on stdin; the binary prints two ANSI-colored lines: model, effort, context use, cost, cache hit rate, rate limits, git branch, changed lines, folder, agent or worktree, and the session's peer name. It is for Claude Code users on Windows, macOS and Linux. Go 1.27, standard library only.
 
 ## Where things are
 
@@ -22,7 +22,7 @@ A Go binary that Claude Code runs as its `statusLine` command. Claude Code sends
 
 ## Build and test
 
-- Setup: none. Go 1.24.1 or later (see `go.mod`) is the only requirement; nothing is downloaded.
+- Setup: none. Go 1.21 or later is the only requirement. When it is older than the version in `go.mod`, the first build downloads that version; nothing else is downloaded.
 - Build: `go build ./cmd/statusline/`
 - Test: `go test ./...`
 - One test: `go test ./internal/renderer/ -v -run TestRenderWarningSymbolAt90`

@@ -183,7 +183,7 @@ Config 錯誤採容錯渲染：未知 hide key、衝突的渲染 flags、unknown
 
 ## 從原始碼編譯
 
-需要 [Go](https://go.dev/) 1.21 以上版本。
+需要 [Go](https://go.dev/) 1.21 以上版本。如果你的版本比 `go.mod` 寫的舊，第一次編譯時會自動下載那個版本。
 
 ```bash
 git clone https://github.com/harry18456/claude-code-statusline.git

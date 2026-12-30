@@ -183,7 +183,7 @@ The binary selects rendering from flags and terminal capabilities:
 
 ## Building from Source
 
-Requires [Go](https://go.dev/) 1.21 or later.
+Requires [Go](https://go.dev/) 1.21 or later. If yours is older than the version in `go.mod`, the first build downloads that version automatically.
 
 ```bash
 git clone https://github.com/harry18456/claude-code-statusline.git

@@ -120,6 +120,7 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
 - `.github/workflows/test.yml` 在 `ubuntu-latest` 和 `windows-latest` 執行 `go vet ./...` 與 `go test -race -count=1 -v ./...`。每次 push 到 `main`、每個 pull request 都會跑。兩個 job 互不影響（`fail-fast: false`），token 是唯讀的。
 - `release.yml` 的第一個 job 就是呼叫 `test.yml`。所以 `v*` tag 要等兩個測試 job 都通過，才會編譯並發布執行檔。
 - 發布的平台：darwin（amd64、arm64）、linux（amd64、arm64）、windows（amd64）。
+- 本機、CI、發布用的 Go 版本都由 `go.mod` 的 `go` 那一行決定。發布前先看 https://go.dev/dl/ ：有新的修正版時，先更新那一行，再打 tag。原因在 `docs/decisions/0003-supported-go-version.md`。
 - Windows 專用的測試（named pipe、`FILE_SHARE_DELETE`、需要管理員權限的 symlink 測試）只有在 Windows job 和開發者的 Windows 機器上會執行。
 
 ## 開發與除錯

@@ -1,3 +1,3 @@
 module claude-code-statusline
 
-go 1.24.1
+go 1.27.5
