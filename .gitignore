@@ -6,8 +6,6 @@
 docs/fb-post-draft.md
 node_modules/
 docs/claude-code-statusline.pdf
-.spectra/
-openspec/.vector-search.db*
 
 # Go build artifacts (root-level compiled binaries)
 /statusline
@@ -18,6 +16,6 @@ openspec/.vector-search.db*
 /debug*.json*
 
 # Claude Code internal directories
-.agent/
 .claude/
 .codebus/
+/HANDOFF.md
