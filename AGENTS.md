@@ -15,6 +15,8 @@ A Go binary that Claude Code runs as its `statusLine` command. Claude Code sends
 | Output assembly, no IO | `internal/renderer/` |
 | Git branch and dirty state, cached | `internal/gitcache/` |
 | Session registry lookup: peer name and bridge id | `internal/peername/` |
+| Extra quotas behind `--usage-api`: credentials, request, cache | `internal/usage/` |
+| File open helper that `peername` and `usage` share | `internal/sharedfile/` |
 | Proxy that records payloads for debugging | `cmd/debug-tee/`, used through `dev.sh` |
 | CI and release workflows | `.github/workflows/` |
 | Unfinished work from the last agent or session | `HANDOFF.md` at the repo root (exists only while work is in flight) |

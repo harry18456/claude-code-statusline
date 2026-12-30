@@ -1,0 +1,84 @@
+{
+  "five_hour": {
+    "utilization": 35.0,
+    "utilization_precise": 34.6,
+    "resets_at": "2027-01-04T15:00:00+00:00",
+    "limit_dollars": null,
+    "used_dollars": null,
+    "remaining_dollars": null,
+    "locked_reason": null
+  },
+  "seven_day": {
+    "utilization": 62.0,
+    "utilization_precise": 61.5,
+    "resets_at": "2027-01-08T09:00:00+00:00",
+    "limit_dollars": null,
+    "used_dollars": null,
+    "remaining_dollars": null,
+    "locked_reason": null
+  },
+  "unknown_future_field": null,
+  "extra_usage": {
+    "is_enabled": false,
+    "monthly_limit": null,
+    "used_credits": null,
+    "utilization": null,
+    "currency": null
+  },
+  "limits": [
+    {
+      "kind": "session",
+      "group": "session",
+      "percent": 35,
+      "severity": "normal",
+      "resets_at": "2027-01-04T15:00:00+00:00",
+      "scope": null,
+      "is_active": false,
+      "percent_precise": 34.6
+    },
+    {
+      "kind": "weekly_all",
+      "group": "weekly",
+      "percent": 62,
+      "severity": "normal",
+      "resets_at": "2027-01-08T09:00:00+00:00",
+      "scope": null,
+      "is_active": true,
+      "percent_precise": 61.5
+    },
+    {
+      "kind": "weekly_scoped",
+      "group": "weekly",
+      "percent": 48,
+      "severity": "normal",
+      "resets_at": "2027-01-08T09:00:00+00:00",
+      "scope": {
+        "model": { "id": null, "display_name": "Fable" },
+        "surface": null
+      },
+      "is_active": false,
+      "percent_precise": 47.3,
+      "scope_key": "fable"
+    }
+  ],
+  "meter": { "show_from": 70.0, "warning": 75.0, "critical": 90.0 },
+  "spend": {
+    "used": { "amount_minor": 0, "currency": "USD", "exponent": 2 },
+    "limit": null,
+    "percent": 0,
+    "severity": "normal",
+    "enabled": false,
+    "cap": null
+  },
+  "seven_day_breakdown": {
+    "as_of": "2027-01-04T12:00:00.123456+00:00",
+    "window_started_at": "2027-01-01T09:00:00+00:00",
+    "rows": [
+      { "key": "claude_code", "display_name": "Claude Code", "percent": 70, "percent_of_limit": 43 },
+      { "key": "chat", "display_name": "Chats", "percent": 30, "percent_of_limit": 19 }
+    ]
+  },
+  "weekly_scoped_shares": [
+    { "limit_index": 2, "used_percent_of_weekly": 24, "allowance_percent_of_weekly": 50 }
+  ]
+}

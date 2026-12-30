@@ -32,6 +32,30 @@ type SessionInfo struct {
 	BridgeSessionID string
 }
 
+// UsageLimit is one extra quota item resolved outside the payload.
+// The caller owns the label rules and passes a clean Label. As a last guard,
+// Render skips an item whose Label is empty or holds a byte that is not
+// visible ASCII, so a label can never carry terminal control bytes.
+type UsageLimit struct {
+	Label          string
+	UsedPercentage float64
+	ResetsAt       int64 // unix seconds; 0 = no countdown
+
+	// UsedUSD and LimitUSD are shown instead of the percentage when LimitUSD
+	// is positive. The percentage still decides the color.
+	UsedUSD  float64
+	LimitUSD float64
+}
+
+// UsageInfo carries quota values resolved outside the payload by the caller
+// (the usage API). The zero value adds nothing to the output.
+type UsageInfo struct {
+	FiveHour model.RateLimit // used only when the payload has no five_hour
+	SevenDay model.RateLimit // used only when the payload has no seven_day
+	Extra    []UsageLimit    // shown after 7d, in this order
+	Stale    bool            // every value taken from this struct gets a "~" prefix
+}
+
 // SectionKey identifies a top-level statusline section that can be hidden.
 type SectionKey string
 
@@ -533,7 +557,50 @@ func computePaceArrow(rl model.RateLimit, now time.Time, opts Options) string {
 	return ansiGray + "≈" + ansiReset
 }
 
-func formatRate(label string, rl model.RateLimit, now time.Time, opts Options) string {
+// sameResetToleranceSeconds is how far apart two reset times may be and still
+// count as the same reset.
+const sameResetToleranceSeconds = int64(60)
+
+// formatExtraLimit renders one quota item that is not in the payload. Its
+// countdown is left out when it would repeat the one of the displayed 7d item;
+// sevenDay is that item, not Present when no 7d is displayed.
+func formatExtraLimit(limit UsageLimit, sevenDay model.RateLimit, stale bool, now time.Time, opts Options) string {
+	rl := model.RateLimit{UsedPercentage: limit.UsedPercentage, ResetsAt: limit.ResetsAt, Present: true}
+	if sevenDay.Present {
+		diff := limit.ResetsAt - sevenDay.ResetsAt
+		if diff >= -sameResetToleranceSeconds && diff <= sameResetToleranceSeconds {
+			rl.ResetsAt = 0
+		}
+	}
+	style := rateStyle{stale: stale}
+	if limit.LimitUSD > 0 {
+		style.value = fmt.Sprintf("$%.0f/$%.0f", math.Round(limit.UsedUSD), math.Round(limit.LimitUSD))
+	}
+	return formatRateWith(limit.Label, rl, style, now, opts)
+}
+
+// printableLabel reports whether label is safe to print: not empty, and every
+// byte is visible ASCII (no space, no control byte, no non-ASCII byte).
+func printableLabel(label string) bool {
+	if label == "" {
+		return false
+	}
+	for i := 0; i < len(label); i++ {
+		if label[i] < 0x21 || label[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// rateStyle holds the parts of a rate item that depend on where it came from.
+type rateStyle struct {
+	paceArrow bool   // append the seven_day pace arrow
+	stale     bool   // prefix the value with "~"
+	value     string // shown instead of the percentage when not empty
+}
+
+func formatRateWith(label string, rl model.RateLimit, style rateStyle, now time.Time, opts Options) string {
 	if !rl.Present {
 		return ""
 	}
@@ -543,26 +610,33 @@ func formatRate(label string, rl model.RateLimit, now time.Time, opts Options) s
 		color = ansiRed
 	}
 	arrow := ""
-	if label == "7d" {
+	if style.paceArrow {
 		arrow = computePaceArrow(rl, now, opts)
 	}
 	arrowSegment := ""
 	if arrow != "" {
 		arrowSegment = " " + arrow
 	}
-	countdown := formatCountdown(rl.ResetsAt)
-	if countdown != "" {
-		return fmt.Sprintf("%s%s:%d%%%s%s %s", color, label, pct, ansiReset, arrowSegment, countdown)
+	value := style.value
+	if value == "" {
+		value = fmt.Sprintf("%d%%", pct)
 	}
-	return fmt.Sprintf("%s%s:%d%%%s%s", color, label, pct, ansiReset, arrowSegment)
+	if style.stale {
+		value = "~" + value
+	}
+	item := color + label + ":" + value + ansiReset + arrowSegment
+	if countdown := formatCountdown(rl.ResetsAt); countdown != "" {
+		item += " " + countdown
+	}
+	return item
 }
 
 // ─── Render ───────────────────────────────────────────────────────────────────
 
 // Render produces the two status lines.
-// It does NOT run git or read the session registry itself — the caller
-// passes pre-resolved GitInfo and SessionInfo.
-func Render(p *model.Payload, git GitInfo, session SessionInfo, opts Options) (line1, line2 string) {
+// It does NOT run git, read the session registry or query the usage API
+// itself — the caller passes pre-resolved GitInfo, SessionInfo and UsageInfo.
+func Render(p *model.Payload, git GitInfo, session SessionInfo, usage UsageInfo, opts Options) (line1, line2 string) {
 	sym := symbolSet(opts)
 
 	// ── Percent ──────────────────────────────────────────────────────────────
@@ -591,8 +665,17 @@ func Render(p *model.Payload, git GitInfo, session SessionInfo, opts Options) (l
 
 	// ── Rate limits ───────────────────────────────────────────────────────────
 	now := time.Now()
-	r5h := formatRate("5h", p.RateLimits.FiveHour, now, opts)
-	r7d := formatRate("7d", p.RateLimits.SevenDay, now, opts)
+	// The payload wins; only values taken from usage can be stale.
+	fiveHour, fiveHourStyle := p.RateLimits.FiveHour, rateStyle{}
+	if !fiveHour.Present {
+		fiveHour, fiveHourStyle.stale = usage.FiveHour, usage.Stale
+	}
+	sevenDay, sevenDayStyle := p.RateLimits.SevenDay, rateStyle{paceArrow: true}
+	if !sevenDay.Present {
+		sevenDay, sevenDayStyle.stale = usage.SevenDay, usage.Stale
+	}
+	r5h := formatRateWith("5h", fiveHour, fiveHourStyle, now, opts)
+	r7d := formatRateWith("7d", sevenDay, sevenDayStyle, now, opts)
 
 	rateParts := []string{}
 	if r5h != "" {
@@ -600,6 +683,12 @@ func Render(p *model.Payload, git GitInfo, session SessionInfo, opts Options) (l
 	}
 	if r7d != "" {
 		rateParts = append(rateParts, r7d)
+	}
+	for _, limit := range usage.Extra {
+		if !printableLabel(limit.Label) {
+			continue
+		}
+		rateParts = append(rateParts, formatExtraLimit(limit, sevenDay, usage.Stale, now, opts))
 	}
 
 	// ── Brand diamond ─────────────────────────────────────────────────────────

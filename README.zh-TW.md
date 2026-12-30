@@ -29,6 +29,7 @@
 | 時間 | `14m32s` | Session 總時長。不足 1 秒時隱藏 |
 | 速率限制 | `5h:85% (1h 23m) 7d:55% ▼2% (3d 9h)` | 5 小時與 7 天配額使用率（僅 Claude Pro/Max）。≥ 80% 時轉紅。有重置時間時附加倒數：`(Xd Yh)` / `(Xh Ym)` / `(Ym)` / `(now)` |
 | 7d 節奏 | `▲7%` / `▼3%` / `≈` | 對 `seven_day` 配額，依**每日線性預期**使用量比對實際用量：`expected = ceil(elapsed / 1 天) × (100/7)`，亦即第 1 天預期 14.29%、第 2 天 28.57%、…、第 7 天 100%。跳階點對齊 `resets_at` 鐘點，非日曆午夜。任何非零偏差都會顯示方向性指標：紅色 `▲<N>%`（超支）或灰色 `▼<N>%`（落後）；`<N>` 為 `round(|偏差|)` 並取下限 `1`。灰色 `≈` 僅在偏差為零時出現（極罕見，因 `100/7` 非有限小數）。僅在缺 `resets_at` 或視窗已過期時不顯示；`5h` 永不顯示此指示。ASCII 模式降級為 `^<N>%` / `v<N>%` / `~` |
+| 額外配額（需自行開啟） | `fable:16%` / `spend:$112/$500` | 只有加上 `--usage-api` 才會顯示（預設關閉）。這些是 payload 沒有的配額：單一模型的每週配額（標籤由 API 提供，例如 `fable`），以及有花費上限的帳號的 `spend`：已用金額和上限，以整數美元顯示；金額不是美元時顯示百分比。payload 沒有 5 小時或 7 天的數值時，這兩項也會從同一個來源補上。≥ 80% 時轉紅。數字前的 `~`（`fable:~16%`）表示這個數值已經超過 15 分鐘。詳見[來自 usage API 的額外配額](#來自-usage-api-的額外配額) |
 
 ### 第二行
 
@@ -148,6 +149,7 @@ Breaking change：`CLAUDE_STATUSLINE_ASCII`、`CLAUDE_STATUSLINE_NERDFONT`、`CL
 | `--nerdfont` | 啟用 Nerd Font 圖示與 Powerline 分隔符。需要終端機已安裝 [Nerd Font](https://www.nerdfonts.com/) |
 | `--powerline` | 只啟用 Powerline 箭頭分隔符，不啟用 Nerd Font 圖示 |
 | `--hide <keys>` | 隱藏逗號分隔的段落。可重複指定；已知 key 會合併 |
+| `--usage-api` | 自行開啟：顯示從 Claude usage API 讀到的額外配額。預設關閉。會用到你的 Claude Code 登入 token，開啟前請先讀[來自 usage API 的額外配額](#來自-usage-api-的額外配額) |
 | `--version` | 印出執行檔版本並結束，不渲染 statusline |
 
 Hide keys：`model`、`effort`、`bar`、`size`、`cost`、`cache`、`duration`、`rate`、`branch`、`lines`、`dir`、`agent`、`session`、`bridge`。隱藏 `session` 時也不會讀取 session registry；`bridge` 只隱藏 Remote Control 地址，定址名稱照常顯示。
@@ -178,6 +180,44 @@ Config 錯誤採容錯渲染：未知 hide key、衝突的渲染 flags、unknown
   }
 }
 ```
+
+### 來自 usage API 的額外配額
+
+預設關閉。加上 `--usage-api` 後，會顯示 Claude Code 沒有放進 statusline payload 的配額，例如單一模型的每週配額：
+
+```
+… │ 7d:55% ▼2% (3d 9h) fable:16%
+```
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "C:/Users/你的使用者名稱/.claude/statusline.exe --usage-api"
+  }
+}
+```
+
+**開啟前請先讀這一段。** 這些數字來自 `https://api.anthropic.com/api/oauth/usage`，也就是 Claude Code `/usage` 畫面背後的端點。它不是公開文件記載的 API，而且請求要用到你的 Claude Code 登入 token。Anthropic 的[法律與合規頁面](https://code.claude.com/docs/en/legal-and-compliance)說明，OAuth 登入是給 Claude Code 與其他 Anthropic 原生應用程式使用的，而且 Anthropic 可以不另行通知就執行這項限制。要不要開啟由你自己決定，風險也由你自己承擔。這個端點隨時可能改變或失效。
+
+開啟後，執行檔會做這些事：
+
+- 從 payload 的 `transcript_path` 找出這個 session 的設定目錄。你用多個設定目錄時，每個帳號顯示的是自己的數字。
+- 從 `<設定目錄>/.credentials.json` 讀 token，這是 Claude Code 自己使用的檔案。執行檔不會修改這個檔、不會更新 token，也不會印出、記錄或儲存 token。
+- 只對這個固定網址送出一個 `GET` 請求，不會送到別的主機，也不跟隨轉址。設了 `HTTPS_PROXY` 時，請求會經過那個 proxy。Proxy 看得到主機名稱，看不到 token；但如果你的電腦信任 proxy 自己的憑證（有些公司網路會這樣要求），它就看得到。
+- 每個設定目錄最多每 5 分鐘送一次請求，最多等 2 秒。有兩種情況會多送：剛好同時更新的 session 可能各送一次；換到另一個帳號時會馬上送一次。
+- 同一個設定目錄的所有 session 共用一個小快取檔，放在你的使用者快取資料夾：Windows 是 `%LocalAppData%\claude-code-statusline`，Linux 是 `$XDG_CACHE_HOME/claude-code-statusline` 或 `~/.cache/claude-code-statusline`。快取不存 token。它存百分比、重置時間、花費金額、上次成功和下次請求的時間、憑證檔的大小和修改時間，以及一個用來分辨帳號的雜湊值。
+- 請求失敗時（包含 HTTP 429），畫面保留同一個帳號上一次的數值。超過 15 分鐘的數值前面會加 `~`。重置時間一過，或超過 24 小時，該數值就不再顯示。
+
+下列情況這個 flag 不會送請求，也不會顯示任何東西：
+
+- macOS：Claude Code 把 token 存在 Keychain。
+- 設了 `--hide rate`。
+- 命令列有不認得的 flag 或多出來的文字，例如 `--usage-api false` 裡的 `false`。要關閉功能，請直接移除這個 flag。
+- 設了 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_OAUTH_TOKEN`、`CLAUDE_CODE_USE_BEDROCK`、`CLAUDE_CODE_USE_VERTEX` 或 `CLAUDE_CODE_USE_FOUNDRY` 其中任何一個：這時 session 用的帳號可能和已儲存的登入不同。
+- 沒有用 Claude 訂閱帳號登入。
+
+請求失敗時只會在 stderr 寫一行（用 `claude --debug` 可以看到），不會影響 statusline 的其他部分。
 
 ---
 

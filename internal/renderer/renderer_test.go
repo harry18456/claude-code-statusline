@@ -23,7 +23,7 @@ func mustParse(t *testing.T, jsonStr string) *model.Payload {
 
 // helper: render with a given mode
 func renderWith(p *model.Payload, gitInfo GitInfo, opts Options) (string, string) {
-	return Render(p, gitInfo, SessionInfo{}, opts)
+	return Render(p, gitInfo, SessionInfo{}, UsageInfo{}, opts)
 }
 
 // ─── Scenario fixtures ───────────────────────────────────────────────────────
@@ -321,12 +321,12 @@ func TestFormatRateClampsPathologicalUsedPercentages(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rl := model.RateLimit{UsedPercentage: tt.used, Present: true}
-			got := stripANSI(formatRate("5h", rl, now, opts))
+			got := stripANSI(formatRateWith("5h", rl, rateStyle{}, now, opts))
 			if got != tt.want {
-				t.Fatalf("formatRate() = %q, want %q", got, tt.want)
+				t.Fatalf("formatRateWith() = %q, want %q", got, tt.want)
 			}
 			if strings.Contains(got, "-") {
-				t.Fatalf("formatRate() should not render a negative percentage: %q", got)
+				t.Fatalf("formatRateWith() should not render a negative percentage: %q", got)
 			}
 		})
 	}
@@ -1665,7 +1665,7 @@ const testPeerName = "demo-project-07"
 
 func TestRenderSessionPeerNameDefaultMode(t *testing.T) {
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, DefaultOptions())
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, UsageInfo{}, DefaultOptions())
 	want := " │ \033[90m⇄ " + testPeerName + "\033[0m"
 	if !strings.HasSuffix(line2, want) {
 		t.Fatalf("line2 should end with %q, got %q", want, line2)
@@ -1677,7 +1677,7 @@ func TestRenderSessionPeerNameNerdFontMode(t *testing.T) {
 	opts.NerdFont = true
 	opts.Powerline = true
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, opts)
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, UsageInfo{}, opts)
 	powerlineArrow := string(rune(0xe0b0))
 	want := " " + powerlineArrow + " \033[90m⇄ " + testPeerName + "\033[0m"
 	if !strings.HasSuffix(line2, want) {
@@ -1689,7 +1689,7 @@ func TestRenderSessionPeerNameASCIIMode(t *testing.T) {
 	opts := DefaultOptions()
 	opts.ASCIIMode = true
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, opts)
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, UsageInfo{}, opts)
 	if !strings.HasSuffix(line2, " | peer:"+testPeerName) {
 		t.Fatalf("line2 should end with %q, got %q", " | peer:"+testPeerName, line2)
 	}
@@ -1702,7 +1702,7 @@ func TestRenderSessionPeerNameASCIIMode(t *testing.T) {
 
 func TestRenderSessionPeerNameKeepsNameText(t *testing.T) {
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: "session id 顯示查詢"}, DefaultOptions())
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: "session id 顯示查詢"}, UsageInfo{}, DefaultOptions())
 	if !strings.HasSuffix(stripANSI(line2), " │ ⇄ session id 顯示查詢") {
 		t.Fatalf("line2 should end with the peer name as-is, got %q", stripANSI(line2))
 	}
@@ -1720,7 +1720,7 @@ func TestRenderSessionPeerNameAfterAgentAndWorktree(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := mustParse(t, tt.json)
-			_, line2 := Render(p, GitInfo{}, SessionInfo{PeerName: testPeerName}, DefaultOptions())
+			_, line2 := Render(p, GitInfo{}, SessionInfo{PeerName: testPeerName}, UsageInfo{}, DefaultOptions())
 			plain := stripANSI(line2)
 			if !strings.HasSuffix(plain, tt.want) {
 				t.Fatalf("line2 should end with %q, got %q", tt.want, plain)
@@ -1731,7 +1731,7 @@ func TestRenderSessionPeerNameAfterAgentAndWorktree(t *testing.T) {
 
 func TestRenderLine2FullOrderWithSession(t *testing.T) {
 	p := mustParse(t, jsonAllSections)
-	_, line2 := Render(p, GitInfo{Branch: "main", Dirty: true}, SessionInfo{PeerName: testPeerName}, hiddenASCIIOptions())
+	_, line2 := Render(p, GitInfo{Branch: "main", Dirty: true}, SessionInfo{PeerName: testPeerName}, UsageInfo{}, hiddenASCIIOptions())
 	want := ">main* | +150/-30 | my-project | ⚙ code-reviewer | peer:" + testPeerName
 	if got := stripANSI(line2); got != want {
 		t.Fatalf("line2 = %q, want %q", got, want)
@@ -1752,7 +1752,7 @@ func TestRenderSessionPeerNameEmptyLeavesLine2Unchanged(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := mustParse(t, jsonAgent)
-			_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{}, tt.opts)
+			_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{}, UsageInfo{}, tt.opts)
 			if got := stripANSI(line2); got != tt.want {
 				t.Fatalf("line2 = %q, want %q", got, tt.want)
 			}
@@ -1762,7 +1762,7 @@ func TestRenderSessionPeerNameEmptyLeavesLine2Unchanged(t *testing.T) {
 
 func TestRenderHideSession(t *testing.T) {
 	p := mustParse(t, jsonAllSections)
-	line1, line2 := Render(p, GitInfo{Branch: "main", Dirty: true}, SessionInfo{PeerName: testPeerName}, hiddenASCIIOptions(SectionSession))
+	line1, line2 := Render(p, GitInfo{Branch: "main", Dirty: true}, SessionInfo{PeerName: testPeerName}, UsageInfo{}, hiddenASCIIOptions(SectionSession))
 	plain := stripANSI(line2)
 	if strings.Contains(plain, testPeerName) || strings.Contains(plain, "peer:") {
 		t.Fatalf("--hide session should omit the peer name, got %q", plain)
@@ -1778,7 +1778,7 @@ func TestRenderHideSession(t *testing.T) {
 
 func TestRenderHideLine1KeepsSession(t *testing.T) {
 	p := mustParse(t, jsonAllSections)
-	line1, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName},
+	line1, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, UsageInfo{},
 		hiddenASCIIOptions(SectionModel, SectionEffort, SectionBar, SectionSize, SectionCost, SectionCache, SectionDuration, SectionRate))
 	if line1 != "" {
 		t.Fatalf("all hidden line1 sections should render empty line1, got %q", line1)
@@ -1790,7 +1790,7 @@ func TestRenderHideLine1KeepsSession(t *testing.T) {
 
 func TestRenderSessionOnlyVisibleLine2Section(t *testing.T) {
 	p := mustParse(t, jsonAllSections)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName},
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, UsageInfo{},
 		hiddenASCIIOptions(SectionBranch, SectionLines, SectionDir, SectionAgent))
 	if line2 != "peer:"+testPeerName {
 		t.Fatalf("line2 = %q, want %q", line2, "peer:"+testPeerName)
@@ -1799,7 +1799,7 @@ func TestRenderSessionOnlyVisibleLine2Section(t *testing.T) {
 
 func TestRenderHideAllLine2SectionsIncludingSession(t *testing.T) {
 	p := mustParse(t, jsonAllSections)
-	line1, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName},
+	line1, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName}, UsageInfo{},
 		hiddenASCIIOptions(SectionBranch, SectionLines, SectionDir, SectionAgent, SectionSession))
 	if line2 != "" {
 		t.Fatalf("all hidden line2 sections should render empty line2, got %q", line2)
@@ -1838,7 +1838,7 @@ const testBridgeID = "session_01EXAMPLEb2kQ7mZp4Lx9VdR"
 
 func TestRenderBridgeDefaultMode(t *testing.T) {
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, DefaultOptions())
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, UsageInfo{}, DefaultOptions())
 	want := " │ \033[90m⇄ " + testPeerName + " · bridge:" + testBridgeID + "\033[0m"
 	if !strings.HasSuffix(line2, want) {
 		t.Fatalf("line2 should end with %q, got %q", want, line2)
@@ -1850,7 +1850,7 @@ func TestRenderBridgeNerdFontMode(t *testing.T) {
 	opts.NerdFont = true
 	opts.Powerline = true
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, opts)
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, UsageInfo{}, opts)
 	want := " " + string(rune(0xe0b0)) + " \033[90m⇄ " + testPeerName + " · bridge:" + testBridgeID + "\033[0m"
 	if !strings.HasSuffix(line2, want) {
 		t.Fatalf("line2 should end with %q, got %q", want, line2)
@@ -1861,7 +1861,7 @@ func TestRenderBridgeASCIIMode(t *testing.T) {
 	opts := DefaultOptions()
 	opts.ASCIIMode = true
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, opts)
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, UsageInfo{}, opts)
 	want := " | peer:" + testPeerName + " bridge:" + testBridgeID
 	if !strings.HasSuffix(line2, want) {
 		t.Fatalf("line2 should end with %q, got %q", want, line2)
@@ -1874,7 +1874,7 @@ func TestRenderBridgeASCIIMode(t *testing.T) {
 
 func TestRenderBridgeHiddenByHideBridge(t *testing.T) {
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, hiddenASCIIOptions(SectionBridge))
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, UsageInfo{}, hiddenASCIIOptions(SectionBridge))
 	if !strings.HasSuffix(line2, " | peer:"+testPeerName) {
 		t.Fatalf("--hide bridge should keep the name-only section, got %q", line2)
 	}
@@ -1885,7 +1885,7 @@ func TestRenderBridgeHiddenByHideBridge(t *testing.T) {
 
 func TestRenderBridgeHiddenByHideSession(t *testing.T) {
 	p := mustParse(t, jsonNormal)
-	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, hiddenASCIIOptions(SectionSession))
+	_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{PeerName: testPeerName, BridgeSessionID: testBridgeID}, UsageInfo{}, hiddenASCIIOptions(SectionSession))
 	if strings.Contains(line2, "peer:") || strings.Contains(line2, "bridge:") {
 		t.Fatalf("--hide session should omit the whole section, got %q", line2)
 	}
@@ -1898,8 +1898,8 @@ func TestRenderBridgeWithoutPeerName(t *testing.T) {
 	for name, opts := range map[string]Options{"default": DefaultOptions(), "ascii": asciiOpts} {
 		t.Run(name, func(t *testing.T) {
 			p := mustParse(t, jsonNormal)
-			_, without := Render(p, GitInfo{Branch: "main"}, SessionInfo{}, opts)
-			_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{BridgeSessionID: testBridgeID}, opts)
+			_, without := Render(p, GitInfo{Branch: "main"}, SessionInfo{}, UsageInfo{}, opts)
+			_, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{BridgeSessionID: testBridgeID}, UsageInfo{}, opts)
 			if line2 != without {
 				t.Fatalf("a bridge id without a peer name changed line2:\n got  %q\n want %q", line2, without)
 			}
@@ -1916,5 +1916,395 @@ func TestSectionKeyForNameBridge(t *testing.T) {
 	key, ok := SectionKeyForName("bridge")
 	if !ok || key != SectionBridge {
 		t.Fatalf("SectionKeyForName(bridge) = (%q, %v), want (%q, true)", key, ok, SectionBridge)
+	}
+}
+
+// ─── Usage from outside the payload ───────────────────────────────────────────
+
+// fourAndHalfDays is a seven_day reset distance in the middle of a pace day,
+// with a 30 s margin so the countdown minute cannot roll over during a test.
+const fourAndHalfDays = 4*24*time.Hour + 12*time.Hour + 30*time.Second
+
+// Golden full strings recorded before Render accepted a UsageInfo.
+func TestRenderZeroUsageInfoKeepsOutput(t *testing.T) {
+	withResets := fmt.Sprintf(`{"model":{"display_name":"Claude Opus 4.6"},"context_window":{"used_percentage":92,"context_window_size":1000000},"cost":{"total_cost_usd":15.30,"total_duration_ms":2712000},"workspace":{"current_dir":"/tmp/x"},"rate_limits":{"five_hour":{"used_percentage":85,"resets_at":%d},"seven_day":{"used_percentage":55,"resets_at":%d}}}`,
+		time.Now().Add(90*time.Minute+30*time.Second).Unix(), time.Now().Add(fourAndHalfDays).Unix())
+	tests := []struct {
+		name  string
+		json  string
+		opts  Options
+		line1 string
+		line2 string
+	}{
+		{
+			name: "all sections default", json: jsonAllSections, opts: DefaultOptions(),
+			line1: "\033[35m◆\033[0m \033[36mClaude Opus 4.6\033[0m \033[33m⚙ high\033[0m \033[90mTF\033[0m │ \033[33m███████░░░\033[0m \033[33m73%\033[0m \033[90m200k\033[0m │ \033[33m$0.85\033[0m \033[90m⚡99%\033[0m │ \033[90m3m42s\033[0m │ \033[90m5h:15%\033[0m \033[90m7d:8%\033[0m",
+			line2: "\033[90m⎇ main*\033[0m │ \033[32m+150\033[0m/\033[31m-30\033[0m │ \033[34mmy-project\033[0m │ \033[33m⚙ code-reviewer\033[0m",
+		},
+		{
+			name: "all sections ascii", json: jsonAllSections, opts: hiddenASCIIOptions(),
+			line1: "\033[35m<>\033[0m \033[36mClaude Opus 4.6\033[0m effort:high think fast | #######--- \033[33m73%\033[0m \033[90m200k\033[0m | \033[33m$0.85\033[0m cache:99% | \033[90m3m42s\033[0m | \033[90m5h:15%\033[0m \033[90m7d:8%\033[0m",
+			line2: "\033[90m>main*\033[0m | \033[32m+150\033[0m/\033[31m-30\033[0m | \033[34mmy-project\033[0m | \033[33m⚙ code-reviewer\033[0m",
+		},
+		{
+			name: "countdowns and pace default", json: withResets, opts: DefaultOptions(),
+			line1: "\033[35m◆\033[0m \033[36mClaude Opus 4.6\033[0m │ \033[31m█████████░\033[0m \033[31m92%\033[0m\033[31m ⚠\033[0m \033[90m1M\033[0m │ \033[31m$15.30\033[0m │ \033[90m45m12s\033[0m │ \033[31m5h:85%\033[0m (1h 30m) \033[90m7d:55%\033[0m \033[31m▲12%\033[0m (4d 12h)",
+			line2: "\033[90m⎇ main*\033[0m │ \033[34mx\033[0m",
+		},
+		{
+			name: "countdowns and pace ascii", json: withResets, opts: hiddenASCIIOptions(),
+			line1: "\033[35m<>\033[0m \033[36mClaude Opus 4.6\033[0m | #########- \033[31m92%\033[0m\033[31m!\033[0m \033[90m1M\033[0m | \033[31m$15.30\033[0m | \033[90m45m12s\033[0m | \033[31m5h:85%\033[0m (1h 30m) \033[90m7d:55%\033[0m ^12% (4d 12h)",
+			line2: "\033[90m>main*\033[0m | \033[34mx\033[0m",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			line1, line2 := renderWith(mustParse(t, tt.json), GitInfo{Branch: "main", Dirty: true}, tt.opts)
+			if line1 != tt.line1 {
+				t.Errorf("line1:\n got  %q\n want %q", line1, tt.line1)
+			}
+			if line2 != tt.line2 {
+				t.Errorf("line2:\n got  %q\n want %q", line2, tt.line2)
+			}
+		})
+	}
+}
+
+// ratePayload returns a payload with the given rate limits and nothing else.
+func ratePayload(fiveHour, sevenDay model.RateLimit) *model.Payload {
+	return &model.Payload{RateLimits: model.RateLimits{FiveHour: fiveHour, SevenDay: sevenDay}}
+}
+
+func rateLimit(pct float64, resetsAt int64) model.RateLimit {
+	return model.RateLimit{UsedPercentage: pct, ResetsAt: resetsAt, Present: true}
+}
+
+// renderRate returns the raw rate section: line 1 with every other section hidden.
+func renderRate(p *model.Payload, usage UsageInfo, ascii bool) string {
+	opts := hiddenASCIIOptions(SectionModel, SectionEffort, SectionBar, SectionSize, SectionCost, SectionCache, SectionDuration)
+	opts.ASCIIMode = ascii
+	line1, _ := Render(p, GitInfo{}, SessionInfo{}, usage, opts)
+	return line1
+}
+
+func TestRenderUsageFallbackForPayloadRateLimits(t *testing.T) {
+	absent := model.RateLimit{}
+	past := time.Now().Add(-time.Hour).Unix()
+	in90m := time.Now().Add(90*time.Minute + 30*time.Second).Unix()
+	weekly := time.Now().Add(fourAndHalfDays).Unix()
+	tests := []struct {
+		name    string
+		payload *model.Payload
+		usage   UsageInfo
+		want    string
+	}{
+		{
+			name:    "payload wins for both",
+			payload: ratePayload(rateLimit(15, 0), rateLimit(8, 0)),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(44, 0)},
+			want:    "5h:15% 7d:8%",
+		},
+		{
+			name:    "payload zero percent wins",
+			payload: ratePayload(rateLimit(0, 0), rateLimit(0, 0)),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(44, 0)},
+			want:    "5h:0% 7d:0%",
+		},
+		{
+			name:    "expired payload wins",
+			payload: ratePayload(rateLimit(15, past), rateLimit(8, past)),
+			usage:   UsageInfo{FiveHour: rateLimit(33, in90m), SevenDay: rateLimit(44, weekly)},
+			want:    "5h:15% (now) 7d:8% (now)",
+		},
+		{
+			name:    "usage fills both, arrow on 7d only",
+			payload: ratePayload(absent, absent),
+			usage:   UsageInfo{FiveHour: rateLimit(90, in90m), SevenDay: rateLimit(55, weekly)},
+			want:    "5h:90% (1h 30m) 7d:55% ▲12% (4d 12h)",
+		},
+		{
+			name:    "usage fills 5h only",
+			payload: ratePayload(absent, rateLimit(8, 0)),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(44, 0)},
+			want:    "5h:33% 7d:8%",
+		},
+		{
+			name:    "usage fills 7d only",
+			payload: ratePayload(rateLimit(15, 0), absent),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(44, 0)},
+			want:    "5h:15% 7d:44%",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := stripANSI(renderRate(tt.payload, tt.usage, false)); got != tt.want {
+				t.Fatalf("rate section = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderUsageExtraOrder(t *testing.T) {
+	usage := UsageInfo{Extra: []UsageLimit{
+		{Label: "opus", UsedPercentage: 30},
+		{Label: "fable", UsedPercentage: 16},
+		{Label: "spend", UsedPercentage: 23},
+	}}
+	tests := []struct {
+		name    string
+		payload *model.Payload
+		want    string
+	}{
+		{name: "after 5h and 7d", payload: ratePayload(rateLimit(15, 0), rateLimit(8, 0)), want: "5h:15% 7d:8% opus:30% fable:16% spend:23%"},
+		{name: "no 5h and no 7d", payload: ratePayload(model.RateLimit{}, model.RateLimit{}), want: "opus:30% fable:16% spend:23%"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := stripANSI(renderRate(tt.payload, usage, true)); got != tt.want {
+				t.Fatalf("rate section = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderUsageExtraCountdown(t *testing.T) {
+	const day = int64(24 * 60 * 60)
+	weekly := time.Now().Add(fourAndHalfDays).Unix()
+	absent := model.RateLimit{}
+	tests := []struct {
+		name          string
+		payload7d     model.RateLimit
+		usage7d       model.RateLimit
+		extraResetsAt int64
+		want          string // the extra item, which is always last
+	}{
+		{name: "equal to payload 7d", payload7d: rateLimit(8, weekly), extraResetsAt: weekly, want: " fable:16%"},
+		{name: "60 s later", payload7d: rateLimit(8, weekly), extraResetsAt: weekly + 60, want: " fable:16%"},
+		{name: "60 s earlier", payload7d: rateLimit(8, weekly), extraResetsAt: weekly - 60, want: " fable:16%"},
+		{name: "61 s later", payload7d: rateLimit(8, weekly), extraResetsAt: weekly + 61, want: " fable:16% (4d 12h)"},
+		{name: "61 s earlier", payload7d: rateLimit(8, weekly), extraResetsAt: weekly - 61, want: " fable:16% (4d 11h)"},
+		{name: "equal to usage 7d", usage7d: rateLimit(8, weekly), extraResetsAt: weekly, want: " fable:16%"},
+		{name: "differs from usage 7d", usage7d: rateLimit(8, weekly), extraResetsAt: weekly - day, want: " fable:16% (3d 12h)"},
+		{name: "compares with the displayed 7d, not the unused one", payload7d: rateLimit(8, weekly), usage7d: rateLimit(8, weekly-day), extraResetsAt: weekly - day, want: " fable:16% (3d 12h)"},
+		{name: "7d without a reset time", payload7d: rateLimit(8, 0), extraResetsAt: weekly, want: " fable:16% (4d 12h)"},
+		{name: "no 7d", extraResetsAt: weekly, want: "fable:16% (4d 12h)"},
+		{name: "no reset time, no 7d", extraResetsAt: 0, want: "fable:16%"},
+		{name: "no reset time, with 7d", payload7d: rateLimit(8, weekly), extraResetsAt: 0, want: " fable:16%"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			usage := UsageInfo{SevenDay: tt.usage7d, Extra: []UsageLimit{{Label: "fable", UsedPercentage: 16, ResetsAt: tt.extraResetsAt}}}
+			got := stripANSI(renderRate(ratePayload(absent, tt.payload7d), usage, false))
+			if !strings.HasSuffix(got, tt.want) {
+				t.Fatalf("rate section = %q, want suffix %q", got, tt.want)
+			}
+			if !strings.HasPrefix(tt.want, " ") && got != tt.want {
+				t.Fatalf("rate section = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderUsageExtraNeverShowsArrow(t *testing.T) {
+	weekly := time.Now().Add(fourAndHalfDays).Unix()
+	// Even a "7d" label must not turn an extra item into the paced 7d item.
+	for _, label := range []string{"fable", "7d"} {
+		usage := UsageInfo{Extra: []UsageLimit{{Label: label, UsedPercentage: 90, ResetsAt: weekly}}}
+		want := label + ":90% (4d 12h)"
+		if got := stripANSI(renderRate(&model.Payload{}, usage, false)); got != want {
+			t.Errorf("rate section = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestRenderUsageExtraClampsPathologicalPercentages(t *testing.T) {
+	tests := []struct {
+		name string
+		pct  float64
+		want string
+	}{
+		{name: "negative", pct: -5, want: "fable:0%"},
+		{name: "huge negative", pct: -1e300, want: "fable:0%"},
+		{name: "above 100", pct: 150, want: "fable:100%"},
+		{name: "huge", pct: 1e300, want: "fable:100%"},
+		{name: "rounds", pct: 15.5, want: "fable:16%"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			usage := UsageInfo{Extra: []UsageLimit{{Label: "fable", UsedPercentage: tt.pct}}}
+			if got := stripANSI(renderRate(&model.Payload{}, usage, false)); got != tt.want {
+				t.Fatalf("rate section = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRenderUsageExtraAloneMakesRateSection(t *testing.T) {
+	p := mustParse(t, jsonStartup)
+	usage := UsageInfo{Extra: []UsageLimit{{Label: "fable", UsedPercentage: 16}}}
+	line1, _ := Render(p, GitInfo{}, SessionInfo{}, usage, hiddenASCIIOptions())
+	if got := stripANSI(line1); !strings.HasSuffix(got, "$0.00 | fable:16%") {
+		t.Fatalf("an extra item alone should render the rate section, got %q", got)
+	}
+	assertNoOrphanSeparators(t, line1)
+}
+
+func TestRenderUsageStaleMarker(t *testing.T) {
+	absent := model.RateLimit{}
+	weekly := time.Now().Add(fourAndHalfDays).Unix()
+	fable := []UsageLimit{{Label: "fable", UsedPercentage: 16, ResetsAt: weekly}}
+	tests := []struct {
+		name    string
+		payload *model.Payload
+		usage   UsageInfo
+		want    string
+		ascii   string
+	}{
+		{
+			name:    "everything from usage",
+			payload: ratePayload(absent, absent),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(62, weekly), Extra: fable, Stale: true},
+			want:    "5h:~33% 7d:~62% ▲19% (4d 12h) fable:~16%",
+			ascii:   "5h:~33% 7d:~62% ^19% (4d 12h) fable:~16%",
+		},
+		{
+			name:    "payload values stay unmarked",
+			payload: ratePayload(rateLimit(15, 0), rateLimit(8, 0)),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(62, 0), Extra: fable, Stale: true},
+			want:    "5h:15% 7d:8% fable:~16% (4d 12h)",
+			ascii:   "5h:15% 7d:8% fable:~16% (4d 12h)",
+		},
+		{
+			name:    "mixed sources",
+			payload: ratePayload(absent, rateLimit(8, 0)),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), Stale: true},
+			want:    "5h:~33% 7d:8%",
+			ascii:   "5h:~33% 7d:8%",
+		},
+		{
+			name:    "fresh usage has no marker",
+			payload: ratePayload(absent, absent),
+			usage:   UsageInfo{FiveHour: rateLimit(33, 0), SevenDay: rateLimit(62, weekly), Extra: fable},
+			want:    "5h:33% 7d:62% ▲19% (4d 12h) fable:16%",
+			ascii:   "5h:33% 7d:62% ^19% (4d 12h) fable:16%",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := stripANSI(renderRate(tt.payload, tt.usage, false)); got != tt.want {
+				t.Errorf("default mode = %q, want %q", got, tt.want)
+			}
+			if got := stripANSI(renderRate(tt.payload, tt.usage, true)); got != tt.ascii {
+				t.Errorf("ASCII mode = %q, want %q", got, tt.ascii)
+			}
+		})
+	}
+}
+
+func TestRenderUsageExtraColors(t *testing.T) {
+	tests := []struct {
+		pct   float64
+		stale bool
+		want  string
+	}{
+		{pct: 79, want: "\033[90mfable:79%\033[0m"},
+		{pct: 80, want: "\033[31mfable:80%\033[0m"},
+		{pct: 79, stale: true, want: "\033[90mfable:~79%\033[0m"},
+		{pct: 80, stale: true, want: "\033[31mfable:~80%\033[0m"},
+	}
+	for _, tt := range tests {
+		usage := UsageInfo{Extra: []UsageLimit{{Label: "fable", UsedPercentage: tt.pct}}, Stale: tt.stale}
+		if got := renderRate(&model.Payload{}, usage, false); got != tt.want {
+			t.Errorf("pct %v, stale %v: rate section = %q, want %q", tt.pct, tt.stale, got, tt.want)
+		}
+	}
+}
+
+func TestRenderHideRateHidesUsage(t *testing.T) {
+	usage := UsageInfo{
+		FiveHour: rateLimit(33, 0),
+		SevenDay: rateLimit(62, time.Now().Add(fourAndHalfDays).Unix()),
+		Extra:    []UsageLimit{{Label: "fable", UsedPercentage: 16}, {Label: "spend", UsedPercentage: 23}},
+		Stale:    true,
+	}
+	for name, payload := range map[string]string{"payload with rate limits": jsonAllSections, "payload without rate limits": jsonAgent} {
+		t.Run(name, func(t *testing.T) {
+			p := mustParse(t, payload)
+			opts := hiddenASCIIOptions(SectionRate)
+			line1, line2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{}, usage, opts)
+			want1, want2 := Render(p, GitInfo{Branch: "main"}, SessionInfo{}, UsageInfo{}, opts)
+			if line1 != want1 || line2 != want2 {
+				t.Fatalf("--hide rate should hide usage items:\n got  %q\n want %q", line1, want1)
+			}
+			if !strings.HasSuffix(stripANSI(line1), "| 3m42s") {
+				t.Fatalf("line1 should end with the duration, got %q", stripANSI(line1))
+			}
+			assertNoOrphanSeparators(t, line1)
+		})
+	}
+}
+
+func TestRenderUsageSkipsUnprintableLabels(t *testing.T) {
+	p := mustParse(t, jsonStartup)
+	usage := UsageInfo{Extra: []UsageLimit{
+		{Label: "", UsedPercentage: 11},
+		{Label: "fa ble", UsedPercentage: 12},
+		{Label: "fa\x1b[31mble", UsedPercentage: 13},
+		{Label: "fable\u202e", UsedPercentage: 14},
+		{Label: "fa\nble", UsedPercentage: 15},
+		{Label: "fa\x7fble", UsedPercentage: 17},
+		{Label: "ok-1.5_x", UsedPercentage: 10},
+	}}
+	line1, line2 := Render(p, GitInfo{}, SessionInfo{}, usage, hiddenASCIIOptions())
+	if got := stripANSI(line1); !strings.HasSuffix(got, "$0.00 | ok-1.5_x:10%") {
+		t.Fatalf("only the printable label should render, got %q", got)
+	}
+	// The raw line must not carry a byte that came from a bad label.
+	for _, bad := range []string{"[31m", "\u202e", "\x7f", "fa ble"} {
+		if strings.Contains(line1, bad) {
+			t.Fatalf("line 1 carries %q from a skipped label: %q", bad, line1)
+		}
+	}
+	if strings.Contains(line1+line2, "\n") {
+		t.Fatalf("a label must not add a line break: %q / %q", line1, line2)
+	}
+	assertNoOrphanSeparators(t, line1)
+
+	// Nothing printable at all: no rate section, no orphan separator.
+	none := UsageInfo{Extra: []UsageLimit{{Label: "", UsedPercentage: 11}, {Label: "\x1b[2J", UsedPercentage: 12}}}
+	line1, _ = Render(p, GitInfo{}, SessionInfo{}, none, hiddenASCIIOptions())
+	if got := stripANSI(line1); !strings.HasSuffix(got, "$0.00") {
+		t.Fatalf("no printable label should leave no rate section, got %q", got)
+	}
+	assertNoOrphanSeparators(t, line1)
+}
+
+func TestRenderUsageAmounts(t *testing.T) {
+	const gray, red, reset = "\033[90m", "\033[31m", "\033[0m"
+	tests := []struct {
+		name  string
+		limit UsageLimit
+		stale bool
+		want  string
+	}{
+		{name: "amounts replace the percentage", limit: UsageLimit{UsedPercentage: 23, UsedUSD: 112, LimitUSD: 500}, want: gray + "spend:$112/$500" + reset},
+		{name: "whole dollars", limit: UsageLimit{UsedPercentage: 23, UsedUSD: 112.5, LimitUSD: 499.4}, want: gray + "spend:$113/$499" + reset},
+		{name: "nothing used", limit: UsageLimit{LimitUSD: 500}, want: gray + "spend:$0/$500" + reset},
+		{name: "over the limit", limit: UsageLimit{UsedPercentage: 100, UsedUSD: 612, LimitUSD: 500}, want: red + "spend:$612/$500" + reset},
+		{name: "the percentage decides the color", limit: UsageLimit{UsedPercentage: 79, UsedUSD: 490, LimitUSD: 500}, want: gray + "spend:$490/$500" + reset},
+		{name: "red from 80 percent", limit: UsageLimit{UsedPercentage: 80, UsedUSD: 400, LimitUSD: 500}, want: red + "spend:$400/$500" + reset},
+		{name: "stale", limit: UsageLimit{UsedPercentage: 23, UsedUSD: 112, LimitUSD: 500}, stale: true, want: gray + "spend:~$112/$500" + reset},
+		{name: "no limit falls back to the percentage", limit: UsageLimit{UsedPercentage: 23, UsedUSD: 112}, want: gray + "spend:23%" + reset},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.limit.Label = "spend"
+			usage := UsageInfo{Extra: []UsageLimit{tt.limit}, Stale: tt.stale}
+			for _, ascii := range []bool{false, true} {
+				if got := renderRate(&model.Payload{}, usage, ascii); got != tt.want {
+					t.Errorf("ascii %v: rate section = %q, want %q", ascii, got, tt.want)
+				}
+			}
+		})
 	}
 }

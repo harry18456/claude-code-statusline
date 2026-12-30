@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"strings"
 	"time"
@@ -23,7 +24,9 @@ var version = "dev"
 type cliConfig struct {
 	Options     renderer.Options
 	ShowVersion bool
-	Warnings    []string
+	// UsageAPI turns on the extra quota items read from the usage API.
+	UsageAPI bool
+	Warnings []string
 }
 
 func main() {
@@ -31,10 +34,19 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, buildVersion string) int {
+	// net/http reports some events through the standard logger, and the text
+	// can come from the server. This program never logs that way itself.
+	log.SetOutput(io.Discard)
 	return runWithGit(args, stdin, stdout, stderr, getenv, buildVersion, gitcache.Get)
 }
 
 func runWithGit(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, buildVersion string, getGit func(string, time.Duration) (string, bool)) int {
+	return runWith(args, stdin, stdout, stderr, getenv, buildVersion, getGit, defaultUsageSource(buildVersion))
+}
+
+// runWith is run with everything external passed in: the git lookup and
+// the usage API source.
+func runWith(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string, buildVersion string, getGit func(string, time.Duration) (string, bool), usageFrom usageSource) int {
 	cfg := parseCLIConfig(args, getenv)
 	if cfg.ShowVersion {
 		fmt.Fprintln(stdout, buildVersion)
@@ -62,7 +74,11 @@ func runWithGit(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv
 
 	session := resolveSession(cfg.Options, string(p.SessionID), getenv, os.UserHomeDir, peername.Lookup)
 
-	line1, line2 := renderer.Render(p, git, session, cfg.Options)
+	quota := resolveUsage(cfg, p, getenv, time.Now(), usageFrom, usageDeadline, func(msg string) {
+		fmt.Fprintln(stderr, "statusline warning:", msg)
+	})
+
+	line1, line2 := renderer.Render(p, git, session, quota, cfg.Options)
 	fmt.Fprint(stdout, line1, "\n", line2)
 	return 0
 }
@@ -95,7 +111,7 @@ func parseCLIConfig(args []string, getenv func(string) string) cliConfig {
 	opts.TrueColor = envEquals(getenv("COLORTERM"), "truecolor", "24bit")
 
 	var hideValues []string
-	var showVersion bool
+	var showVersion, usageAPI bool
 
 	fs := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -103,17 +119,27 @@ func parseCLIConfig(args []string, getenv func(string) string) cliConfig {
 	fs.BoolVar(&opts.NerdFont, "nerdfont", false, "enable Nerd Font symbols")
 	fs.BoolVar(&opts.Powerline, "powerline", false, "enable Powerline separators")
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
+	fs.BoolVar(&usageAPI, "usage-api", false, "show extra quota items from the usage API (uses the Claude Code login token)")
 	fs.Func("hide", "comma-separated section keys to hide", func(value string) error {
 		hideValues = append(hideValues, value)
 		return nil
 	})
 
 	var warnings []string
-	if err := fs.Parse(args); err != nil {
-		warnings = append(warnings, fmt.Sprintf("invalid command-line config: %v", err))
+	parseErr := fs.Parse(args)
+	if parseErr != nil {
+		warnings = append(warnings, fmt.Sprintf("invalid command-line config: %v", parseErr))
 	}
-	if positional := fs.Args(); len(positional) > 0 {
+	positional := fs.Args()
+	if len(positional) > 0 {
 		warnings = append(warnings, "ignoring positional arguments: "+strings.Join(positional, " "))
+	}
+	if usageAPI && (parseErr != nil || len(positional) > 0) {
+		// Parsing stopped early: a "--hide rate" further on was not seen, and
+		// "--usage-api false" asks for the opposite of what it does. Reading
+		// a login token needs a clear yes.
+		usageAPI = false
+		warnings = append(warnings, "ignoring --usage-api: some arguments were not understood")
 	}
 
 	opts.Powerline = opts.Powerline || opts.NerdFont
@@ -145,6 +171,7 @@ func parseCLIConfig(args []string, getenv func(string) string) cliConfig {
 	return cliConfig{
 		Options:     opts,
 		ShowVersion: showVersion,
+		UsageAPI:    usageAPI,
 		Warnings:    warnings,
 	}
 }

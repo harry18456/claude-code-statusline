@@ -13,6 +13,7 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
 - `internal/model/` 定義 payload 的 struct。部分欄位用寬鬆解碼：值是 null 或型別不對時，當成零值。細節在 `internal/model/payload.go`。
 - `internal/renderer/` 用這些 struct 組出輸出。renderer 不做 IO。
 - `cmd/statusline` 先取得外部狀態，再傳給 renderer：git 狀態來自 `internal/gitcache`，session 的 peer 名稱來自 `internal/peername`。
+- 有 `--usage-api` 時，`cmd/statusline` 另外用 `internal/usage` 取得 payload 沒有的額度，一樣以純值傳給 renderer。見下面的「Usage API」。
 - stdin 是空的，或不是合法的 JSON 時，輸出一行灰色的 `─ │ parse error`，結束代碼是 0。
 
 ## 輸出格式
@@ -31,6 +32,12 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
   - 百分比到 80% 以上時是紅色，其餘是灰色。
   - 倒數的格式是 `(Xd Yh)`、`(Xh Ym)`、`(Ym)`、`(now)`。
   - 只有 `7d` 帶進度箭頭。預期用量是「已經過的天數（無條件進位）× 100 ÷ 7」。實際用量比它高時是紅色的 `▲N%`，比它低時是灰色的 `▼N%`，相同時是 `≈`。ASCII 模式是 `^N%`、`vN%`、`~`。
+- 有 `--usage-api` 時，額度段的後面接著 API 來的項目，例如 `7d:55% ▼2% (3d 9h) fable:16% spend:$112/$500`。
+  - 順序是 `5h`、`7d`、依模型分的額度、`spend`。
+  - payload 有 `five_hour` 或 `seven_day` 時用 payload 的；沒有時用 API 的。
+  - `spend` 顯示已用金額和上限（整數美元）。金額不是美元，或格式不對時，顯示百分比，例如 `spend:23%`。顏色一律看百分比。
+  - 數字前的 `~`（例如 `fable:~16%`）表示這個數字超過 15 分鐘了。payload 來的數字不加。
+  - 依模型分的額度只在重置時間和畫面上的 `7d` 相差超過 60 秒時才顯示倒數。`spend` 沒有倒數。
 
 ### 第 2 行
 
@@ -71,18 +78,20 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
 | `--nerdfont` | Nerd Font 圖示，加上 Powerline 分隔符號 |
 | `--powerline` | `\ue0b0` 箭頭分隔符號，不用 Nerd Font 圖示 |
 | `--hide <keys>` | 隱藏用逗號分開的段：`model,effort,bar,size,cost,cache,duration,rate,branch,lines,dir,agent,session,bridge`。可以重複。隱藏 `session` 時也不讀 registry；`bridge` 只隱藏 Remote Control 地址 |
+| `--usage-api` | 顯示 usage API 來的額度。預設關閉。見「Usage API」 |
 | `--version` | 印出版本後結束 |
 
 不合法的 flag、不認得的 `--hide` key、互相衝突的顯示 flag，都只在 stderr 印出警告（用 `claude --debug` 看得到）。執行檔照常輸出，結束代碼是 0。
 
 ## 環境變數
 
-這兩個變數不是專案的設定，是執行環境給的。
+這些變數不是專案的設定，是執行環境給的。
 
 | 變數 | 預設 | 效果 |
 |---|---|---|
 | `COLORTERM` | 由終端機決定 | `truecolor` 或 `24bit` 時，進度條用 RGB 漸層 |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code 的設定目錄。session registry 先從 `<dir>/sessions/` 讀，再從 `~/.claude/sessions/` 讀 |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code 的設定目錄。session registry 先從 `<dir>/sessions/` 讀，再從 `~/.claude/sessions/` 讀。`--usage-api` 不用它 |
+| `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_OAUTH_TOKEN`、`CLAUDE_CODE_USE_BEDROCK`、`CLAUDE_CODE_USE_VERTEX`、`CLAUDE_CODE_USE_FOUNDRY` | 沒有設 | 有任何一個不是空的時，`--usage-api` 沒有效果：session 用的可能不是 `.credentials.json` 的帳號 |
 
 ## Session 名稱查詢
 
@@ -93,7 +102,7 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
 - 任何失敗都當成「沒有名稱」，這一段就不顯示。
 - payload 的 `session_name` 是 AI 產生的標題，可能和這個地址不同，所以查詢不用它。
 - Claude Code 隨時可能替 session 改名。互動式 session 一開始叫 `<folder>-<xx>`，`xx` 是兩個十六進位字元；背景工作一開始用它的 job id。每次輸出都重讀 registry，所以名稱會跟著變。
-- 在 Windows 上，檔案用 `FILE_SHARE_DELETE` 開啟，Claude Code 在讀取期間仍然可以刪除它。
+- 在 Windows 上，檔案用 `FILE_SHARE_DELETE` 開啟，Claude Code 在讀取期間仍然可以刪除或改寫它。開檔的程式在 `internal/sharedfile`，`internal/usage` 也用它。
 - `bridgeSessionId` 只在 session 連上 Remote Control 時是字串。斷線後是 null，每次重新連線是新的值。`Lookup` 把它放在 `Info.BridgeSessionID`：它和名稱來自同一筆紀錄，而且先通過 ASCII `[A-Za-z0-9_-]{1,128}` 的檢查。
 - 其他機器上的 session 只能用 `bridge:<bridgeSessionId>` 找到這個 session，不能用本機名稱。
 
@@ -107,6 +116,61 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
 - 寫入時先寫暫存檔，再 rename，所以同時執行的多個 statusline 不會讀到寫到一半的檔。
 - 資料夾不是 git repo 時，也寫一份空的快取，避免每次都執行 git。
 - HEAD 是 detached 時，分支名稱用短的 commit SHA。
+
+## Usage API
+
+`--usage-api` 開啟時，`internal/usage` 向 `/usage` 畫面背後的 API 取得 payload 沒有的額度。這個 API 沒有公開文件。為什麼這樣設計、哪些做法不選、有哪些風險，都寫在 `docs/decisions/0002-usage-api-opt-in.md`。
+
+### 什麼時候不動作
+
+- 沒有 `--usage-api`，或有 `--hide rate`。
+- 命令列有不認得的 flag 或多出來的文字，例如 `--usage-api false`。
+- 作業系統是 macOS：Claude Code 把 token 存在 Keychain。
+- 上面環境變數表裡那 6 個認證變數有任何一個不是空的。
+- payload 沒有 `transcript_path`，或它的形狀不是 `<設定目錄>/projects/<專案>/<檔名>.jsonl`。
+- 設定目錄裡沒有 `.credentials.json`。
+- 快取資料夾屬於別的使用者，或別人可以寫（只檢查 Linux）。這時會印警告。
+
+不動作時，程式不讀憑證檔、不連網、不寫快取。
+
+`.credentials.json` 存在、但裡面沒有登入資料時（例如只用 API key），程式最多 5 分鐘讀一次這個檔，不連網，也不顯示。
+
+### 一次查詢
+
+1. 從 payload 的 `transcript_path` 取得這個 session 的設定目錄。不用 `CLAUDE_CONFIG_DIR`，也不退回 `~/.claude`。
+2. 對 `<設定目錄>/.credentials.json` 做 `os.Stat`，得到修改時間和大小（合稱戳記）。
+3. 讀快取：`os.UserCacheDir()/claude-code-statusline/usage-<hash>.json`。`<hash>` 來自設定目錄的路徑，所以同一個設定目錄的所有 session 共用一份。
+4. 戳記沒變，而且還沒到下次可以嘗試的時間：直接用快取。這是最常見的情況，不開憑證檔，也不連網。
+5. 其他情況才讀憑證檔。讀之前先寫一次快取：到了可以嘗試的時間時，這次寫入同時把下次時間設成 5 分鐘後。寫不進去就不讀、不送。
+6. 憑證裡的帳號指紋和快取裡的不同時，丟掉舊的額度：使用者換過帳號，或登出了。
+7. Token 可以用、時間也到了，才送一次 `GET https://api.anthropic.com/api/oauth/usage`。
+8. 寫回快取，算出要顯示的資料。
+
+### 限制
+
+| 項目 | 值 |
+|---|---|
+| 請求頻率 | 每個設定目錄最多 5 分鐘一次。剛好同時更新的 session 可能各送一次 |
+| HTTP 429 之後 | 等 15 到 60 分鐘（依 `Retry-After`） |
+| 請求的期限 | 2 秒。整個查詢最多 2.5 秒，超過就不等 |
+| 回應大小 | 最多讀 256 KiB |
+| 憑證檔大小 | 最多讀 1 MiB |
+| 標成舊值（`~`） | 資料超過 15 分鐘 |
+| 不再顯示 | 該項的重置時間已過；或資料超過 24 小時 |
+| 依模型分的額度 | 最多顯示 4 個 |
+
+### 安全
+
+- Token 只從憑證檔讀進記憶體，只送到固定的網址。程式不跟隨轉址，只走 HTTP/1.1。
+- 程式不更新 token，不寫憑證檔，不印出、不記錄、不存 token。
+- 標準函式庫全域 `log` 的輸出會丟掉，因為 `net/http` 可能用它印出伺服器傳來的文字。
+- 快取只有：版本、下次可以嘗試的時間、上次成功的時間、憑證檔的戳記、帳號指紋（雜湊值）、整理過的額度（含花費金額）。
+- API 回應裡的標籤先整理成 `a-z`、`0-9`、`.`、`_`、`-`（最多 16 個字元）才會顯示。從快取讀回來時再整理一次。renderer 還有最後一道防護：標籤含有可見 ASCII 以外的 byte 時，不顯示那一項。
+- 第二道帳號檢查：payload 的 `seven_day` 和 API 的 `7d` 重置時間相差超過 60 秒時，API 的項目全部不顯示。
+
+### 警告
+
+失敗只影響 API 來的項目。警告印在 stderr，格式是 `statusline warning: usage API: <分類>`。分類有 `HTTP <狀態碼>`、`timeout`、`network error`、`bad response`、`cache write failed`、`cache directory is not private`、`reset time differs from the payload`、`internal error`。
 
 ## 版本
 

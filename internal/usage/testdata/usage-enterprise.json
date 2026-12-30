@@ -1,0 +1,24 @@
+{
+  "five_hour": null,
+  "seven_day": null,
+  "unknown_future_field": null,
+  "extra_usage": {
+    "is_enabled": true,
+    "monthly_limit": 50000,
+    "used_credits": 11200.0,
+    "utilization": 22.4,
+    "currency": "USD",
+    "decimal_places": 2
+  },
+  "limits": [],
+  "meter": { "show_from": 70.0, "warning": 75.0, "critical": 90.0 },
+  "spend": {
+    "used": { "amount_minor": 11200, "currency": "USD", "exponent": 2 },
+    "limit": { "amount_minor": 50000, "currency": "USD", "exponent": 2 },
+    "percent": 23,
+    "severity": "normal",
+    "enabled": true,
+    "cap": { "money": null, "credits": { "amount_minor": 50000, "exponent": 2 } }
+  },
+  "weekly_scoped_shares": null
+}

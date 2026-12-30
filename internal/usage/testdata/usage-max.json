@@ -1,0 +1,60 @@
+{
+  "five_hour": null,
+  "seven_day": {
+    "utilization": 41.0,
+    "utilization_precise": 40.2,
+    "resets_at": "2027-01-08T08:59:59.123456+00:00",
+    "limit_dollars": null,
+    "used_dollars": null,
+    "remaining_dollars": null,
+    "locked_reason": null
+  },
+  "seven_day_opus": null,
+  "seven_day_sonnet": null,
+  "unknown_future_field": null,
+  "extra_usage": {
+    "is_enabled": false,
+    "monthly_limit": null,
+    "used_credits": null,
+    "utilization": null,
+    "currency": null
+  },
+  "limits": [
+    {
+      "kind": "weekly_all",
+      "group": "weekly",
+      "percent": 41,
+      "severity": "normal",
+      "resets_at": "2027-01-08T08:59:59.123456+00:00",
+      "scope": null,
+      "is_active": true,
+      "percent_precise": 40.2
+    },
+    {
+      "kind": "weekly_scoped",
+      "group": "weekly",
+      "percent": 12,
+      "severity": "normal",
+      "resets_at": "2027-01-08T08:59:59.123789+00:00",
+      "scope": {
+        "model": { "id": null, "display_name": "Fable" },
+        "surface": null
+      },
+      "is_active": false,
+      "percent_precise": 11.4,
+      "scope_key": "fable"
+    }
+  ],
+  "meter": { "show_from": 70.0, "warning": 75.0, "critical": 90.0 },
+  "spend": {
+    "used": { "amount_minor": 0, "currency": "USD", "exponent": 2 },
+    "limit": null,
+    "percent": 0,
+    "severity": "normal",
+    "enabled": false,
+    "cap": null
+  },
+  "weekly_scoped_shares": [
+    { "limit_index": 1, "used_percent_of_weekly": 6, "allowance_percent_of_weekly": 50 }
+  ]
+}

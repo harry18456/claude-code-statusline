@@ -29,6 +29,7 @@ A real-time status line for [Claude Code](https://docs.anthropic.com/en/docs/cla
 | Duration | `14m32s` | Total session time. Hidden if under 1 second |
 | Rate limits | `5h:85% (1h 23m) 7d:55% ▼2% (3d 9h)` | 5-hour and 7-day quota usage (Claude Pro/Max only). Red when ≥ 80%. Countdown to reset appended when available: `(Xd Yh)` / `(Xh Ym)` / `(Ym)` / `(now)` |
 | 7d pace | `▲7%` / `▼3%` / `≈` | Deviation from daily linear expected usage on the `seven_day` bucket: `expected = ceil(elapsed / 1 day) × (100/7)`, so day 1 expects 14.29%, day 2 expects 28.57%, … day 7 expects 100%. Step boundaries align with the `resets_at` clock time, not calendar midnight. Any non-zero deviation produces a directional indicator: red `▲<N>%` when over-pace, gray `▼<N>%` when under-pace; `<N>` is `round(abs(deviation))` floored at `1`. Gray `≈` only appears when deviation is exactly zero (rare, since `100/7` is not a finite decimal). Suppressed only when `resets_at` is missing or the window has already elapsed. Never shown for the 5-hour bucket. ASCII fallbacks: `^<N>%` / `v<N>%` / `~` |
+| Extra quotas (opt-in) | `fable:16%` / `spend:$112/$500` | Shown only with `--usage-api` (off by default). Quotas that the payload does not carry: the weekly quota for one model (the label comes from the API, for example `fable`) and, on accounts with a spend limit, `spend`: the amount used and the limit in whole US dollars, or a percentage when the amounts are not in US dollars. When the payload has no 5-hour or 7-day value, those two are filled in from the same source. Red when ≥ 80%. A `~` before the number (`fable:~16%`) means the value is more than 15 minutes old. See [Extra quotas from the usage API](#extra-quotas-from-the-usage-api) |
 
 ### Line 2
 
@@ -148,6 +149,7 @@ Breaking change: `CLAUDE_STATUSLINE_ASCII`, `CLAUDE_STATUSLINE_NERDFONT`, and `C
 | `--nerdfont` | Enable Nerd Font icons and Powerline separators. Requires a [Nerd Font](https://www.nerdfonts.com/) in your terminal |
 | `--powerline` | Enable Powerline arrow separators without enabling Nerd Font icons |
 | `--hide <keys>` | Hide comma-separated sections. May be repeated; known keys are merged |
+| `--usage-api` | Opt in to extra quota items read from Claude's usage API. Off by default. It uses your Claude Code login token: read [Extra quotas from the usage API](#extra-quotas-from-the-usage-api) first |
 | `--version` | Print the binary version and exit without rendering a status line |
 
 Hide keys: `model`, `effort`, `bar`, `size`, `cost`, `cache`, `duration`, `rate`, `branch`, `lines`, `dir`, `agent`, `session`, `bridge`. Hiding `session` also skips reading the session registry; `bridge` hides only the Remote Control address and keeps the peer name.
@@ -178,6 +180,44 @@ The binary selects rendering from flags and terminal capabilities:
   }
 }
 ```
+
+### Extra quotas from the usage API
+
+Off by default. Add `--usage-api` to show quotas that Claude Code does not put in the status line payload, such as the weekly quota for one model:
+
+```
+… │ 7d:55% ▼2% (3d 9h) fable:16%
+```
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "C:/Users/YOUR_USERNAME/.claude/statusline.exe --usage-api"
+  }
+}
+```
+
+**Read this before you turn it on.** The numbers come from `https://api.anthropic.com/api/oauth/usage`, the endpoint behind Claude Code's `/usage` screen. It is not a documented API, and the request needs your Claude Code login token. Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) says that OAuth sign-in is meant for Claude Code and other native Anthropic applications, and that Anthropic can enforce this without notice. Whether to use this flag is your decision and your risk. The endpoint can also change or stop working at any time.
+
+What the binary does when the flag is on:
+
+- It finds the config directory of this session from the payload's `transcript_path`. If you use several config directories, each account shows its own numbers.
+- It reads the token from `<config dir>/.credentials.json`, the file that Claude Code itself uses. It never changes that file, never refreshes the token, and never prints, logs or stores the token.
+- It sends one `GET` request to that fixed address and to no other host. It does not follow redirects. If you set `HTTPS_PROXY`, the request goes through that proxy. The proxy sees the host name but not the token, unless your computer trusts the proxy's own certificate, as some company networks require.
+- It sends at most one request every 5 minutes per config directory and waits at most 2 seconds for the answer. Two cases add a request: sessions that update at the very same moment can each send one, and a switch to another account sends one right away.
+- All sessions of one config directory share a small cache file in your user cache directory: `%LocalAppData%\claude-code-statusline` on Windows, `$XDG_CACHE_HOME/claude-code-statusline` or `~/.cache/claude-code-statusline` on Linux. The cache never holds the token. It holds percentages, reset times, spend amounts, the times of the last successful request and of the next one, the size and modification time of the credentials file, and a hash that tells accounts apart.
+- When a request fails, HTTP 429 included, the last values of the same account stay on screen. A `~` marks values that are more than 15 minutes old. A value disappears when its reset time passes, or after 24 hours.
+
+In these cases the flag sends no request and shows nothing:
+
+- On macOS, where Claude Code keeps the token in the Keychain.
+- When `--hide rate` is set.
+- When the command line holds an unknown flag or extra text, such as the `false` in `--usage-api false`. To turn the feature off, remove the flag.
+- When one of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY` is set: the session can then run on a different account than the stored login.
+- When you are not logged in with a Claude subscription.
+
+A failed request writes one line to stderr (visible with `claude --debug`) and never changes the rest of the status line.
 
 ---
 

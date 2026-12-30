@@ -33,7 +33,7 @@
 - 本機的 Go 比 `go.mod` 寫的版本舊時，第一次編譯會自動下載那個版本，需要網路（Go 1.21 以上才有這個功能）。
 - 沒有自動提醒。忘記更新 `go.mod` 時，發布的執行檔會再次帶著已知漏洞。
 - 從 Go 1.27 起，`encoding/json` 改用新的內部實作。官方說行為不變，只有錯誤訊息的文字可能不同。本專案不看錯誤訊息的文字。
-- 從 Go 1.27 起，Windows 和 macOS 也會看環境變數 `SSL_CERT_FILE` 和 `SSL_CERT_DIR`。設了它們、但內容沒有需要的根憑證時，`--usage-api` 的請求會失敗（`network error`），其他段不受影響。
+- 從 Go 1.27 起，Windows 和 macOS 也會看環境變數 `SSL_CERT_FILE` 和 `SSL_CERT_DIR`。設了它們、但內容沒有需要的根憑證時，`--usage-api` 的請求會失敗（`network error`），其他段不受影響。反過來，能控制環境變數的人同時設 `SSL_CERT_FILE`（自己的 CA）和 `HTTPS_PROXY`（自己的 proxy），就能讀到 token（在 Windows 上用假的 token 實測過；Linux 一直是這樣）。不另外處理：這個人也能用 `NODE_EXTRA_CA_CERTS` 加 `HTTPS_PROXY` 讀到 Claude Code 自己的請求（https://code.claude.com/docs/en/network-config ，沒有實測）。
 
 ## 驗證方式
 

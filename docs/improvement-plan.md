@@ -3,6 +3,32 @@
 > 起草：2026-06-15。定位：**討論起點草稿**，不是定案計畫。內容來自對「專案還能做什麼」的評估，待逐項討論後再決定要不要做。
 > 前一版改善計畫（2026-06-13 全面 review 的逐項待辦）已全數處理完畢——CRITICAL / HIGH 全清、執行模式顯示 + flag 化 config 兩大功能 + cache 命中率皆完成，故清空重起。歷史記錄保留在 git log。
 
+## 2026-12-30 的現況（下面的內文寫於 2026-06-15，沒有改寫）
+
+這份草稿之後發生的事：
+
+- v1.6.0 加了 CI。v1.7.0 加了 session 的定址名稱和 Remote Control 的 bridge 地址。
+- 專案改用 `AGENTS.md` 加 `docs/` 維護，不再用 Spectra（`docs/decisions/0001`）。
+- 新增 `--usage-api`：顯示 payload 沒有的額度，預設關閉（`docs/decisions/0002`）。
+
+A 段各項目前的狀態：
+
+| 項目 | 狀態 |
+|---|---|
+| L-2：NerdFont 模式的 cost 段少了圖示 | 還沒做。要在有 Nerd Font 的終端機親眼確認 |
+| ANSI golden test（整段輸出逐 byte 對照） | 已補上：`TestRenderZeroUsageInfoKeepsOutput` 逐 byte 比對 4 組完整輸出（一般情境和 92% 的紅色情境，各測預設和 ASCII）。NerdFont、Powerline、true color 三種模式還沒有 |
+| `Render` 對 nil payload 的防護 | 還沒做 |
+| `main.go` 的測試 | 已補上（`cmd/statusline/*_test.go`） |
+| `debug-tee` 的測試 | 還沒做 |
+
+和 `--usage-api` 有關、還沒做的事：
+
+- macOS 不支援：Claude Code 把 token 存在 Keychain。
+- Team 和 Enterprise 帳號的 statusLine payload 沒有抓過。看到它們的 payload 時，確認 `seven_day.resets_at` 和 API 的一致。
+- 請 Anthropic 把依模型分的額度放進 payload 的 `rate_limits`。放進去之後，這個 flag 就可以退場。
+
+B、C、D 三段仍然是「待討論」。
+
 ---
 
 ## 現況判斷

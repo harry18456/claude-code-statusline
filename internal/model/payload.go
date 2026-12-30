@@ -233,6 +233,10 @@ type Payload struct {
 	// SessionID is the Claude Code session id; empty when absent or malformed.
 	SessionID TolerantString `json:"session_id"`
 
+	// TranscriptPath is the path of the session transcript; empty when absent
+	// or malformed.
+	TranscriptPath TolerantString `json:"transcript_path"`
+
 	Model struct {
 		DisplayName string `json:"display_name"`
 	} `json:"model"`

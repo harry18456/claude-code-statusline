@@ -624,3 +624,33 @@ func TestParsePayload_SessionID(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePayload_TranscriptPath(t *testing.T) {
+	const rest = `"session_id":"abc","model":{"display_name":"Claude Opus 4.6"},"context_window":{"used_percentage":42,"context_window_size":200000}`
+	tests := []struct {
+		name string
+		json string
+		want string
+	}{
+		{name: "string", json: `{"transcript_path":"/home/dev/.claude/projects/p/s.jsonl",` + rest + `}`, want: "/home/dev/.claude/projects/p/s.jsonl"},
+		{name: "windows path", json: `{"transcript_path":"C:\\cfg\\projects\\p\\s.jsonl",` + rest + `}`, want: `C:\cfg\projects\p\s.jsonl`},
+		{name: "null", json: `{"transcript_path":null,` + rest + `}`, want: ""},
+		{name: "number", json: `{"transcript_path":123,` + rest + `}`, want: ""},
+		{name: "absent", json: `{` + rest + `}`, want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := ParsePayload(strings.NewReader(tt.json))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := string(p.TranscriptPath); got != tt.want {
+				t.Fatalf("TranscriptPath: got %q, want %q", got, tt.want)
+			}
+			if p.SessionID != "abc" || p.Model.DisplayName != "Claude Opus 4.6" || p.ContextWindow.UsedPercentage != 42 {
+				t.Fatalf("other fields should still parse, got %+v", p)
+			}
+		})
+	}
+}
