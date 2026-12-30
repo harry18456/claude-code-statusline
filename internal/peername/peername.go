@@ -9,11 +9,12 @@ package peername
 
 import (
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"claude-code-statusline/internal/sharedfile"
 )
 
 // maxRegistryFileSize bounds how much of one registry file is read.
@@ -180,20 +181,8 @@ func lookupDir(sessionsDir, sessionID string) Info {
 // larger than maxRegistryFileSize, and for any JSON error, including a
 // sessionId or name with the wrong type.
 func readEntry(path string) (registryEntry, bool) {
-	f, err := openShared(path)
+	data, err := sharedfile.ReadRegular(path, maxRegistryFileSize)
 	if err != nil {
-		return registryEntry{}, false
-	}
-	defer f.Close()
-
-	// Check the open handle, not the directory entry: the entry can be
-	// swapped for a pipe or device after ReadDir, and reading one can block.
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return registryEntry{}, false
-	}
-
-	data, err := io.ReadAll(io.LimitReader(f, maxRegistryFileSize+1))
-	if err != nil || len(data) > maxRegistryFileSize {
 		return registryEntry{}, false
 	}
 
