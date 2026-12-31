@@ -186,6 +186,8 @@ Claude Code → stdin 的 JSON → encoding/json → Go struct → 組出兩行�
 - 發布的平台：darwin（amd64、arm64）、linux（amd64、arm64）、windows（amd64）。
 - 本機、CI、發布用的 Go 版本都由 `go.mod` 的 `go` 那一行決定。發布前先看 https://go.dev/dl/ ：有新的修正版時，先更新那一行，再打 tag。原因在 `docs/decisions/0003-supported-go-version.md`。
 - Windows 專用的測試（named pipe、`FILE_SHARE_DELETE`、需要管理員權限的 symlink 測試）只有在 Windows job 和開發者的 Windows 機器上會執行。
+- Linux 和 macOS 專用的測試（FIFO、快取資料夾的權限）只有 Linux job 會執行。在 Windows 上開發時，先用 `GOOS=linux CGO_ENABLED=0 go test -c ./internal/usage/` 編譯出測試執行檔，再到 WSL 執行它（工作目錄要有 `testdata/`）。
+- CI 沒有 macOS job。macOS 版只確認過能編譯，沒有實際執行過測試。
 
 ## 開發與除錯
 
